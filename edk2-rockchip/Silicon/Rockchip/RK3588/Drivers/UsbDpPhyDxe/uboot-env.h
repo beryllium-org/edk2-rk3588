@@ -12,7 +12,7 @@ typedef UINT32 u32;
 typedef UINT64 u64;
 typedef unsigned int uint;
 typedef UINTN ulong;
-typedef BOOLEAN bool;
+#define bool BOOLEAN
 
 #define true TRUE
 #define false FALSE
