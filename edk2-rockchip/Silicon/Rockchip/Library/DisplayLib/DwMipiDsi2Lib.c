@@ -1360,9 +1360,9 @@ static int dw_mipi_dsi2_connector_enable(ROCKCHIP_CONNECTOR_PROTOCOL *conn,
 {
 	struct dw_mipi_dsi2 *dsi2 = DW_MIPI_DSI2_FROM_CONNECTOR_PROTOCOL(conn);
 
-	dw_mipi_dsi2_enable(dsi2);
-
 	rockchip_panel_init(dsi2);
+
+	dw_mipi_dsi2_enable(dsi2);
 
 	return 0;
 }
