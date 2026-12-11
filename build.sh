@@ -23,18 +23,64 @@ function _help(){
 
 function _error() { echo "${@}" >&2; exit 1; }
 
-function apply_patchset() {
-    ${SKIP_PATCHSETS} && return 0
+PATCHSET_TARGETS=()
 
+function _track_patchset_target() {
+    local target="$1"
+    local tracked
+
+    for tracked in "${PATCHSET_TARGETS[@]}"; do
+        [ "${tracked}" == "${target}" ] && return 0
+    done
+
+    PATCHSET_TARGETS+=("${target}")
+}
+
+function _cleanup_patchset_targets() {
+    local exit_status=$?
+    local cleanup_status=0
+    local target
+
+    trap - EXIT
+
+    for target in "${PATCHSET_TARGETS[@]}"; do
+        [ -d "${target}" ] || continue
+
+        if ! git -C "${target}" reset --hard HEAD >/dev/null; then
+            echo "Failed to reset submodule ${target}" >&2
+            cleanup_status=1
+        fi
+
+        if ! git -C "${target}" clean -fd >/dev/null; then
+            echo "Failed to remove patchset files from ${target}" >&2
+            cleanup_status=1
+        fi
+    done
+
+    if [ "${exit_status}" -eq 0 ] && [ "${cleanup_status}" -ne 0 ]; then
+        exit_status=1
+    fi
+
+    exit "${exit_status}"
+}
+
+function apply_patchset() {
     local patches_dir="$1"
     local target_dir="$2"
 
     [ ! -d "${patches_dir}" ] && return 0
 
+    if ${SKIP_PATCHSETS}; then
+        [ -d "${target_dir}" ] && _track_patchset_target "${target_dir}"
+        return 0
+    fi
+
     if [ ! -d "${target_dir}" ]; then
         echo "Patchset target directory does not exist: ${target_dir}"
         return 1
     fi
+
+    _track_patchset_target "${target_dir}"
 
     echo "Checking patchset ${patches_dir} for ${target_dir}"
 
@@ -355,6 +401,11 @@ export WORKSPACE="${OUTDIR}/workspace"
 
 ROOTDIR="$(realpath "$(dirname "$0")")"
 cd "${ROOTDIR}" || exit 1
+
+trap _cleanup_patchset_targets EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Exit on first error
 set -e
