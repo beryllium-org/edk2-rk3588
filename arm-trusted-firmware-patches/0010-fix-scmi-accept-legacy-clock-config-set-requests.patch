@@ -1,0 +1,39 @@
+Subject: [PATCH] fix(scmi): accept legacy CLOCK_CONFIG_SET requests
+
+Older Linux clients send just the clock ID and attributes. Rejecting
+that layout prevents rkr3 from enabling the RK3588 SDMMC bus clock.
+Accept exactly the old and new sizes, and ignore extended attributes
+when the request has no extended configuration word.
+
+--- a/drivers/scmi-msg/clock.c
++++ b/drivers/scmi-msg/clock.c
+@@ -471,19 +471,27 @@
+ static void scmi_clock_config_set(struct scmi_msg *msg)
+ {
+-	const struct scmi_clock_config_set_a2p *in_args = (void *)msg->in;
++	struct scmi_clock_config_set_a2p args = { 0 };
++	const struct scmi_clock_config_set_a2p *in_args = &args;
++	const size_t legacy_size = sizeof(args.clock_id) + sizeof(args.attributes);
+ 	int32_t status = SCMI_GENERIC_ERROR;
+ 	uint8_t enable = 0U;
+ 	unsigned int clock_id = 0U;
+ 	uint8_t extended_config_type = 0U;
+ 
+-	if (msg->in_size != sizeof(*in_args)) {
++	if ((msg->in_size != legacy_size) && (msg->in_size != sizeof(args))) {
+ 		scmi_status_response(msg, SCMI_PROTOCOL_ERROR);
+ 		return;
+ 	}
+ 
++	memcpy(&args, msg->in, msg->in_size);
++	if (msg->in_size == legacy_size) {
++		/* Only bit zero controls the clock in the original format. */
++		args.attributes &= BIT(0);
++	}
++
+ 	clock_id = SPECULATION_SAFE_VALUE(in_args->clock_id);
+ 
+ 	if (clock_id >= plat_scmi_clock_count(msg->agent_id)) {
+ 		scmi_status_response(msg, SCMI_NOT_FOUND);
+ 		return;
+ 	}
